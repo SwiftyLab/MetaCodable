@@ -7,13 +7,7 @@ extension PropertyVariableTreeNode {
     /// Includes the nested keys of the nodes that are only decoded from
     /// nested containers. Nodes that also decode a value directly aren't
     /// validated, since the keys inside the value are decoded by its type.
-    ///
-    /// - Returns: The literal expression, or `nil` if root node decodes values
-    ///   directly from decoder, as the keys decoded by values' types
-    ///   aren't known.
-    var allowedKeys: ExprSyntax? {
-        variables.isEmpty ? allowedKeysLiteral : nil
-    }
+    var allowedKeys: ExprSyntax { allowedKeysLiteral }
 
     /// The `AllowedCodingKeys` literal for the nested keys of this node.
     private var allowedKeysLiteral: ExprSyntax {

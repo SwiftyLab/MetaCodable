@@ -93,15 +93,19 @@ where
         from location: TypeCodingLocation
     ) -> TypeGenerated? {
         guard let conformance = location.conformance else { return nil }
+        let arg = location.method.arg
         let syntax = CodeBlockItemListSyntax {
-            if rejectsUnknownKeys, let allowedKeys = decodingNode.allowedKeys {
-                "try (\(allowedKeys) as AllowedCodingKeys).reject(in: \(location.method.arg), type: Self.self)"
+            if rejectsUnknownKeys {
+                "let \(arg) = (\(decodingNode.allowedKeys) as AllowedCodingKeys).scoped(for: \(arg), expecting: \(literal: decodingNode.variables.count))"
             }
             let nLocation = PropertyVariableTreeNode.CodingLocation.withCoder(
                 location.method.arg, keyType: codingKeys.type
             )
             decodingNode.decoding(in: context, from: nLocation).combined()
             nLocation.decoding(in: context)
+            if rejectsUnknownKeys {
+                "try AllowedCodingKeys.finish(\(arg), type: Self.self)"
+            }
         }
         return .init(
             code: syntax, modifiers: [],

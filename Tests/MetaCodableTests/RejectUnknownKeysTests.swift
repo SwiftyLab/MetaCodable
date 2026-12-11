@@ -47,6 +47,76 @@ struct RejectUnknownKeysTests {
     }
 
     @Codable
+    @RejectUnknownKeys
+    struct StrictComposed {
+        let name: String
+        @CodedAt
+        let inner: RejectUnknownKeysTests.Inner
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct OptionalComposed {
+        @CodedAt
+        let inner: RejectUnknownKeysTests.Inner?
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct DeeplyComposed {
+        let top: Int
+        @CodedAt
+        let composed: RejectUnknownKeysTests.StrictComposed
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct OptionalComposedWithSibling {
+        let name: String
+        @CodedAt
+        let inner: RejectUnknownKeysTests.Inner?
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct NestedServer {
+        @CodedIn("server")
+        let host: String
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct ServerLeaf {
+        let server: [String: String]
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct SharedKey {
+        @CodedAt
+        let nested: RejectUnknownKeysTests.NestedServer
+        @CodedAt
+        let leaf: RejectUnknownKeysTests.ServerLeaf
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct OptionalDateComposed {
+        let name: String
+        @CodedAt
+        let date: Date?
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct RecoveredComposed {
+        let name: String
+        @CodedAt
+        @Default(RejectUnknownKeysTests.Inner?.none)
+        let inner: RejectUnknownKeysTests.Inner?
+    }
+
+    @Codable
     struct Lenient {
         let value: Int
     }
@@ -160,13 +230,11 @@ struct RejectUnknownKeysTests {
             Nested.self,
             #"{"server":{"host":"h","tls":{"enbled":true}},"name":"n"}"#
         )
-        #expect(error.path == ["server", "tls"])
-        #expect(error.keys == "enbled.")
-        #expect(
-            try unsupportedKeys(
-                Nested.self, #"{"server":{"host":"h","x":1},"name":"n"}"#
-            ).path == ["server"]
+        #expect(error.keys == "server.tls.enbled.")
+        let both = try unsupportedKeys(
+            Nested.self, #"{"bad":1,"server":{"host":"h","x":1},"name":"n"}"#
         )
+        #expect(both.keys == "bad, server.x.")
     }
 
     @Test
@@ -199,6 +267,68 @@ struct RejectUnknownKeysTests {
     }
 
     @Test
+    func includesKeysOfComposedStrictTypes() throws {
+        let json = #"{"name":"n","value":1"#
+        #expect(try decode(StrictComposed.self, json + "}").inner.value == 1)
+        let error = try unsupportedKeys(StrictComposed.self, json + #","x":2}"#)
+        #expect(error.keys == "x.")
+        let optional = try decode(OptionalComposed.self, #"{"value":1}"#)
+        #expect(optional.inner?.value == 1)
+        #expect(
+            try unsupportedKeys(OptionalComposed.self, #"{"value":1,"x":2}"#)
+                .keys == "x."
+        )
+        let deep = #"{"top":1,"name":"n","value":1"#
+        #expect(try decode(DeeplyComposed.self, deep + "}").top == 1)
+        #expect(
+            try unsupportedKeys(DeeplyComposed.self, deep + #","x":2}"#)
+                .keys == "x."
+        )
+    }
+
+    @Test
+    func keepsKeysOfOptionalComposedTypesWithSiblings() throws {
+        let json = #"{"name":"n","value":1"#
+        let value = try decode(OptionalComposedWithSibling.self, json + "}")
+        #expect(value.inner?.value == 1)
+        #expect(
+            try unsupportedKeys(
+                OptionalComposedWithSibling.self, json + #","x":2}"#
+            ).keys == "x."
+        )
+    }
+
+    @Test
+    func preservesDecoderStrategiesForComposedValues() throws {
+        enum Seconds: String, CodingKey { case seconds }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.container(keyedBy: Seconds.self)
+            let seconds = try container.decode(Double.self, forKey: .seconds)
+            return Date(timeIntervalSince1970: seconds)
+        }
+        let json = Data(#"{"name":"n","seconds":123}"#.utf8)
+        let value = try decoder.decode(OptionalDateComposed.self, from: json)
+        #expect(value.date?.timeIntervalSince1970 == 123)
+    }
+
+    @Test
+    func discardsKeysOfComposedTypesFailingToDecode() throws {
+        let valid = #"{"name":"n","value":1}"#
+        #expect(try decode(RecoveredComposed.self, valid).inner?.value == 1)
+        let failed = try decode(
+            RecoveredComposed.self, #"{"name":"n","value":"x","y":1}"#
+        )
+        #expect(failed.inner == nil)
+    }
+
+    @Test
+    func keepsSharedKeysWithUnvalidatedValues() throws {
+        let json = #"{"server":{"host":"h","other":"o"}}"#
+        _ = try decode(SharedKey.self, json)
+    }
+
+    @Test
     func skipsTypesDecodedDirectlyFromDecoder() throws {
         let composed = try decode(Composed.self, #"{"id":1,"value":2,"x":3}"#)
         #expect(composed.lenient.value == 2)
@@ -226,7 +356,8 @@ struct RejectUnknownKeysTests {
         let nested = try unsupportedKeys(
             Isolated.self, #"{"id":1,"nested":{"value":2,"y":1}}"#
         )
-        #expect(nested.path == ["nested"])
+        #expect(nested.path.isEmpty)
+        #expect(nested.keys == "nested.y.")
     }
     #endif
 
@@ -335,9 +466,10 @@ struct RejectUnknownKeysTests {
                     var one: String
 
                     required init(from decoder: any Decoder) throws {
-                        try (["one": nil] as AllowedCodingKeys).reject(in: decoder, type: Self.self)
+                        let decoder = (["one": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         self.one = try container.decode(String.self, forKey: CodingKeys.one)
+                        try AllowedCodingKeys.finish(decoder, type: Self.self)
                     }
 
                     func encode(to encoder: any Encoder) throws {
@@ -386,9 +518,10 @@ struct RejectUnknownKeysTests {
                     var one: String
 
                     required init(from decoder: any Decoder) throws {
-                        try (["one": nil] as AllowedCodingKeys).reject(in: decoder, type: Self.self)
+                        let decoder = (["one": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         self.one = try container.decode(String.self, forKey: CodingKeys.one)
+                        try AllowedCodingKeys.finish(decoder, type: Self.self)
                         try super.init(from: decoder)
                     }
 
@@ -442,11 +575,12 @@ struct RejectUnknownKeysTests {
                     let value: Int
 
                     init(from decoder: any Decoder) throws {
-                        try (["id": nil, "nested": ["value": nil]] as AllowedCodingKeys).reject(in: decoder, type: Self.self)
+                        let decoder = (["id": nil, "nested": ["value": nil]] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         let nested_container = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: CodingKeys.nested)
                         self.id = try container.decode(Int.self, forKey: CodingKeys.id)
                         self.value = try nested_container.decode(Int.self, forKey: CodingKeys.value)
+                        try AllowedCodingKeys.finish(decoder, type: Self.self)
                     }
 
                     func encode(to encoder: any Encoder) throws {
@@ -491,7 +625,7 @@ struct RejectUnknownKeysTests {
 
                 extension SomeCodable: Decodable {
                     init(from decoder: any Decoder) throws {
-                        try (["a": ["one": nil, "alias": nil], "two": nil] as AllowedCodingKeys).reject(in: decoder, type: Self.self)
+                        let decoder = (["a": ["one": nil, "alias": nil], "two": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         let a_container = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: CodingKeys.a)
                         self.two = try container.decode(String.self, forKey: CodingKeys.two)
@@ -506,6 +640,7 @@ struct RejectUnknownKeysTests {
                             throw DecodingError.typeMismatch(Self.self, context)
                         }
                         self.one = try a_container.decode(String.self, forKey: oneKeys[0])
+                        try AllowedCodingKeys.finish(decoder, type: Self.self)
                     }
                 }
 
