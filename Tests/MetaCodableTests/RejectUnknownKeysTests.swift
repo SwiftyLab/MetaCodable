@@ -117,6 +117,90 @@ struct RejectUnknownKeysTests {
     }
 
     @Codable
+    @RejectUnknownKeys
+    class StrictBase {
+        let id: Int
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class StrictChild: RejectUnknownKeysTests.StrictBase {
+        let name: String
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class StrictGrandChild: RejectUnknownKeysTests.StrictChild {
+        @CodedIn("details")
+        let extra: Int
+    }
+
+    @Codable
+    class LenientBase {
+        let id: Int
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class ChildOfLenient: RejectUnknownKeysTests.LenientBase {
+        let name: String
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct WrapsChildOfLenient {
+        @CodedAt
+        let child: RejectUnknownKeysTests.ChildOfLenient
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class ChildWithLenientComposed: RejectUnknownKeysTests.StrictBase {
+        @CodedAt
+        let lenient: RejectUnknownKeysTests.Lenient
+    }
+
+    @Codable
+    @Inherits(decodable: true, encodable: true)
+    class LenientMiddle: RejectUnknownKeysTests.StrictBase {
+        let middle: Int
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class ChildOfLenientMiddle: RejectUnknownKeysTests.LenientMiddle {
+        let name: String
+    }
+
+    @Codable
+    class LenientWithStrictProperty {
+        @CodedAt
+        let inner: RejectUnknownKeysTests.Inner
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    @Inherits(decodable: true, encodable: true)
+    class ChildOfLenientWithStrictProperty:
+        RejectUnknownKeysTests.LenientWithStrictProperty
+    {
+        let name: String
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct DefaultedStrictChild {
+        @CodedAt
+        @Default(RejectUnknownKeysTests.StrictChild?.none)
+        let child: RejectUnknownKeysTests.StrictChild?
+    }
+
+    @Codable
     struct Lenient {
         let value: Int
     }
@@ -177,6 +261,17 @@ struct RejectUnknownKeysTests {
         }
         throw DecodingError.dataCorrupted(
             .init(codingPath: [], debugDescription: "no error"))
+    }
+
+    func unsupportedKeysError<T: Decodable>(
+        _ type: T.Type, _ json: String
+    ) throws -> String {
+        do {
+            _ = try decode(type, json)
+        } catch DecodingError.dataCorrupted(let context) {
+            return context.debugDescription
+        }
+        return ""
     }
 
     @Test
@@ -362,6 +457,71 @@ struct RejectUnknownKeysTests {
     #endif
 
     @Test
+    func includesKeysOfStrictSuperClasses() throws {
+        #expect(try decode(StrictBase.self, #"{"id":1}"#).id == 1)
+        #expect(
+            try unsupportedKeys(StrictBase.self, #"{"id":1,"name":"n"}"#)
+                .keys == "name."
+        )
+        let child = try decode(StrictChild.self, #"{"id":1,"name":"n"}"#)
+        #expect(child.name == "n")
+        #expect(
+            try unsupportedKeys(StrictChild.self, #"{"id":1,"name":"n","x":2}"#)
+                .keys == "x."
+        )
+        let json = #"{"id":1,"name":"n","details":{"extra":3}"#
+        #expect(try decode(StrictGrandChild.self, json + "}").extra == 3)
+        #expect(
+            try unsupportedKeys(StrictGrandChild.self, json + #","x":2}"#)
+                .keys == "x."
+        )
+    }
+
+    @Test
+    func requiresSuperClassesToRejectUnknownKeys() throws {
+        let error = try unsupportedKeysError(
+            ChildOfLenient.self, #"{"id":1,"name":"n"}"#
+        )
+        #expect(error.contains("don't reject unknown keys"))
+    }
+
+    @Test
+    func requiresImmediateSuperClassToRejectUnknownKeys() throws {
+        let ancestor = try unsupportedKeysError(
+            ChildOfLenientMiddle.self,
+            #"{"id":1,"middle":2,"name":"n","x":1}"#
+        )
+        #expect(ancestor.contains("don't reject unknown keys"))
+        let property = try unsupportedKeysError(
+            ChildOfLenientWithStrictProperty.self,
+            #"{"value":1,"name":"n","x":1}"#
+        )
+        #expect(property.contains("don't reject unknown keys"))
+    }
+
+    @Test
+    func recoversFromFailedComposedSubClasses() throws {
+        #expect(try decode(DefaultedStrictChild.self, "{}").child == nil)
+        #expect(
+            try decode(DefaultedStrictChild.self, #"{"id":1}"#).child == nil
+        )
+    }
+
+    @Test
+    func requiresSuperClassesWhenComposed() throws {
+        let error = try unsupportedKeysError(
+            WrapsChildOfLenient.self, #"{"id":1,"name":"n"}"#
+        )
+        #expect(error.contains("don't reject unknown keys"))
+    }
+
+    @Test
+    func skipsValidationForLenientComposedTypesInSubClasses() throws {
+        let json = #"{"id":1,"value":2,"x":3}"#
+        #expect(try decode(ChildWithLenientComposed.self, json).id == 1)
+    }
+
+    @Test
     func leavesOtherTypesPermissive() throws {
         #expect(try decode(Lenient.self, #"{"value":1,"x":1}"#).value == 1)
     }
@@ -450,7 +610,7 @@ struct RejectUnknownKeysTests {
     }
 
     @Test
-    func misuseWithInherits() {
+    func inheritanceExpansion() {
         assertMacroExpansion(
             """
             @Codable
@@ -466,63 +626,13 @@ struct RejectUnknownKeysTests {
                     var one: String
 
                     required init(from decoder: any Decoder) throws {
-                        let decoder = (["one": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
+                        let decoder = (["one": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0, classType: SomeCodable.self)
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         self.one = try container.decode(String.self, forKey: CodingKeys.one)
+                        let strictSuperDecoder = AllowedCodingKeys.forSuperClass(decoder, of: SomeCodable.self)
+                        try super.init(from: strictSuperDecoder)
+                        try AllowedCodingKeys.requireSuperClass(strictSuperDecoder, type: SomeCodable.self)
                         try AllowedCodingKeys.finish(decoder, type: Self.self)
-                    }
-
-                    func encode(to encoder: any Encoder) throws {
-                        var container = encoder.container(keyedBy: CodingKeys.self)
-                        try container.encode(self.one, forKey: CodingKeys.one)
-                    }
-
-                    enum CodingKeys: String, CodingKey {
-                        case one = "one"
-                    }
-                }
-
-                extension SomeCodable: Decodable {
-                }
-
-                extension SomeCodable: Encodable {
-                }
-                """,
-            diagnostics: [
-                .init(
-                    id: RejectUnknownKeys.misuseID,
-                    message:
-                        "@RejectUnknownKeys can't be used in combination with @Inherits",
-                    line: 2, column: 1,
-                    fixIts: [
-                        .init(message: "Remove @RejectUnknownKeys attribute")
-                    ]
-                )
-            ]
-        )
-    }
-
-    @Test
-    func misuseWithInferredInheritance() {
-        assertMacroExpansion(
-            """
-            @Codable
-            @RejectUnknownKeys
-            class SomeCodable: Base {
-                var one: String
-            }
-            """,
-            expandedSource:
-                """
-                class SomeCodable: Base {
-                    var one: String
-
-                    required init(from decoder: any Decoder) throws {
-                        let decoder = (["one": nil] as AllowedCodingKeys).scoped(for: decoder, expecting: 0)
-                        let container = try decoder.container(keyedBy: CodingKeys.self)
-                        self.one = try container.decode(String.self, forKey: CodingKeys.one)
-                        try AllowedCodingKeys.finish(decoder, type: Self.self)
-                        try super.init(from: decoder)
                     }
 
                     override func encode(to encoder: any Encoder) throws {
@@ -536,17 +646,6 @@ struct RejectUnknownKeysTests {
                     }
                 }
                 """,
-            diagnostics: [
-                .init(
-                    id: RejectUnknownKeys.misuseID,
-                    message:
-                        "@RejectUnknownKeys can't be used on a class decoding its super class",
-                    line: 2, column: 1,
-                    fixIts: [
-                        .init(message: "Remove @RejectUnknownKeys attribute")
-                    ]
-                )
-            ],
             conformsTo: []
         )
     }

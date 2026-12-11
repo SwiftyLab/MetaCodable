@@ -125,7 +125,6 @@ extension Codable: MemberMacro, ExtensionMacro {
             !self.diagnoser().produce(for: declaration, in: context),
             let exp = AttributeExpander(for: declaration, in: context)
         else { return [] }
-        exp.diagnoseRejectUnknownKeys(conformingTo: protocols, in: context)
         var exts = exp.codableExpansion(for: type, to: protocols, in: context)
         if declaration.is(ClassDeclSyntax.self)
             || declaration.is(ActorDeclSyntax.self)

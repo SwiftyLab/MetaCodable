@@ -37,10 +37,12 @@ public struct AllowedCodingKeys: ExpressibleByDictionaryLiteral {
     /// - Parameters:
     ///   - decoder: The decoder of the type.
     ///   - count: The number of types decoded directly from the decoder.
+    ///   - classType: The class being decoded, if the type is a class.
     ///
     /// - Returns: The decoder to decode the type with.
     public func scoped(
-        for decoder: any Decoder, expecting count: Int
+        for decoder: any Decoder, expecting count: Int,
+        classType: AnyClass? = nil
     ) -> any Decoder {
         guard let parent = decoder as? ScopedDecoder else {
             return ScopedDecoder(
@@ -48,9 +50,64 @@ public struct AllowedCodingKeys: ExpressibleByDictionaryLiteral {
             )
         }
         parent.scope.attempts += 1
+        let scope = KeyScope(
+            keys: self, expected: count, parent: parent.scope
+        )
+        if let marker = parent.superClass, let classType,
+            let superClass = _getSuperclass(marker.subClass),
+            superClass == classType
+        {
+            scope.superClassMarker = marker
+        }
+        return ScopedDecoder(base: parent.base, scope: scope)
+    }
+
+    /// Provides the decoder to decode the super class with.
+    ///
+    /// The super class adds its keys to the keys of the class, instead of
+    /// being counted as a type decoded directly. Only the immediate super class
+    /// of the class registers as the super class, which is verified with
+    /// `requireSuperClass(_:type:)`.
+    ///
+    /// - Parameters:
+    ///   - decoder: The decoder returned by `scoped(for:expecting:)`.
+    ///   - subClass: The class decoding the super class.
+    ///
+    /// - Returns: The decoder to decode the super class with.
+    public static func forSuperClass(
+        _ decoder: any Decoder, of subClass: AnyClass
+    ) -> any Decoder {
+        guard let scoped = decoder as? ScopedDecoder else { return decoder }
         return ScopedDecoder(
-            base: parent.base,
-            scope: .init(keys: self, expected: count, parent: parent.scope)
+            base: scoped.base, scope: scoped.scope,
+            superClass: SuperClassMarker(subClass: subClass)
+        )
+    }
+
+    /// Throws if the super class didn't register its keys.
+    ///
+    /// Must be called once the super class is decoded successfully, as the
+    /// keys can only be validated if the super class rejects unknown keys.
+    ///
+    /// - Parameters:
+    ///   - decoder: The decoder returned by `forSuperClass(_:of:)`.
+    ///   - type: The type being decoded.
+    ///
+    /// - Throws: `DecodingError.dataCorrupted` if the super class didn't
+    ///   register its keys.
+    public static func requireSuperClass(
+        _ decoder: any Decoder, type: Any.Type
+    ) throws {
+        guard
+            let marker = (decoder as? ScopedDecoder)?.superClass,
+            !marker.isRegistered
+        else { return }
+        throw DecodingError.dataCorrupted(
+            .init(
+                codingPath: decoder.codingPath,
+                debugDescription:
+                    "Super classes of \(type) don't reject unknown keys."
+            )
         )
     }
 
@@ -79,6 +136,7 @@ public struct AllowedCodingKeys: ExpressibleByDictionaryLiteral {
         let scope = scoped.scope
         guard scope.parent == nil else {
             scope.parent?.include(scope)
+            scope.superClassMarker?.isRegistered = true
             return
         }
         guard scope.registered == scope.expected else { return }
@@ -162,6 +220,8 @@ private final class KeyScope {
     var attempts = 0
     /// The scope of the type decoding this type directly, if any.
     let parent: KeyScope?
+    /// The tracker of the class decoding this type as its super class.
+    var superClassMarker: SuperClassMarker?
 
     /// Creates a scope with the keys of a type.
     init(keys: AllowedCodingKeys, expected: Int, parent: KeyScope? = nil) {
@@ -176,8 +236,19 @@ private final class KeyScope {
     func include(_ scope: KeyScope) {
         keys = keys.combined(with: scope.keys)
         expected += scope.expected
-        registered += scope.registered + 1
+        registered += scope.registered + (scope.superClassMarker == nil ? 1 : 0)
     }
+}
+
+/// Tracks whether the super class of a class registered its keys.
+private final class SuperClassMarker {
+    /// The class decoding the super class.
+    let subClass: AnyClass
+    /// Whether the immediate super class finished registering its keys.
+    var isRegistered = false
+
+    /// Creates a marker for the super class of the provided class.
+    init(subClass: AnyClass) { self.subClass = subClass }
 }
 
 /// A decoder forwarding to another decoder, tracking the keys of types
@@ -187,6 +258,8 @@ private struct ScopedDecoder: Decoder {
     let base: any Decoder
     /// The keys of the types decoded from this decoder.
     let scope: KeyScope
+    /// The tracker of the super class this decoder is for, if any.
+    var superClass: SuperClassMarker?
     /// The path of the decoded value.
     var codingPath: [any CodingKey] { base.codingPath }
     /// Any contextual information set by the user for decoding.

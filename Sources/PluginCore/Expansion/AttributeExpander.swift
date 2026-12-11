@@ -40,31 +40,6 @@ struct AttributeExpander {
         self.options = .init(for: declaration)
     }
 
-    /// Diagnoses `RejectUnknownKeys` usage that can't be supported.
-    ///
-    /// The keys decoded by the super class aren't known to the class
-    /// decoding them, so such classes can't reject unknown keys.
-    ///
-    /// - Parameters:
-    ///   - protocols: The protocols to add conformances to.
-    ///   - context: The context in which to perform the macro expansion.
-    func diagnoseRejectUnknownKeys(
-        conformingTo protocols: [TypeSyntax],
-        in context: some MacroExpansionContext
-    ) {
-        guard
-            let variable = variable as? ClassVariable,
-            let attr = RejectUnknownKeys(from: variable.decl),
-            variable.decodesSuperClass(conformingTo: protocols)
-        else { return }
-        let message = attr.diagnostic(
-            message:
-                "@\(attr.name) can't be used on a class decoding its super class",
-            id: attr.misuseMessageID, severity: .error
-        )
-        attr.diagnose(message: message, in: context)
-    }
-
     /// Generates extension declarations for `Codable` macro.
     ///
     /// From the variables registered by `Codable` macro,

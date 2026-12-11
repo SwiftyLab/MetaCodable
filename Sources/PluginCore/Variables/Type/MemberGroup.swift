@@ -92,18 +92,41 @@ where
         in context: some MacroExpansionContext,
         from location: TypeCodingLocation
     ) -> TypeGenerated? {
+        decoding(
+            in: context, from: location, class: nil, decodingSuperClass: false
+        )
+    }
+
+    /// Provides the syntax for decoding at the provided location.
+    ///
+    /// - Parameters:
+    ///   - context: The context in which to perform the macro expansion.
+    ///   - location: The decoding location.
+    ///   - className: The name of the class if the type is a class.
+    ///   - decodesSuperClass: Whether the super class is decoded from the
+    ///     same decoder after the members. The keys are then validated after
+    ///     the super class is decoded, by the caller.
+    ///
+    /// - Returns: The generated decoding syntax.
+    func decoding(
+        in context: some MacroExpansionContext,
+        from location: TypeCodingLocation,
+        class className: TokenSyntax?,
+        decodingSuperClass decodesSuperClass: Bool
+    ) -> TypeGenerated? {
         guard let conformance = location.conformance else { return nil }
         let arg = location.method.arg
+        let count = decodingNode.variables.count
         let syntax = CodeBlockItemListSyntax {
             if rejectsUnknownKeys {
-                "let \(arg) = (\(decodingNode.allowedKeys) as AllowedCodingKeys).scoped(for: \(arg), expecting: \(literal: decodingNode.variables.count))"
+                "let \(arg) = (\(decodingNode.allowedKeys) as AllowedCodingKeys).scoped(for: \(arg), expecting: \(literal: count)\(raw: className.map { ", classType: \($0.text).self" } ?? ""))"
             }
             let nLocation = PropertyVariableTreeNode.CodingLocation.withCoder(
                 location.method.arg, keyType: codingKeys.type
             )
             decodingNode.decoding(in: context, from: nLocation).combined()
             nLocation.decoding(in: context)
-            if rejectsUnknownKeys {
+            if rejectsUnknownKeys, !decodesSuperClass {
                 "try AllowedCodingKeys.finish(\(arg), type: Self.self)"
             }
         }

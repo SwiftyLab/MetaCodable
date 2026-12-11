@@ -19,7 +19,7 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
     var inherits: Inherits? {
         for attribute in decl.attributes {
             guard
-                case let .attribute(attribute) = attribute,
+                case .attribute(let attribute) = attribute,
                 let attr = Inherits(from: attribute)
             else { continue }
             return attr
@@ -108,22 +108,6 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
         }
     }
 
-    /// Whether generated decoding also decodes the super class.
-    ///
-    /// - Parameter protocols: The protocols to add conformances to.
-    /// - Returns: Whether the class inherits `Decodable` conformance
-    ///   and decodes the super class in its implementation.
-    func decodesSuperClass(conformingTo protocols: [TypeSyntax]) -> Bool {
-        let method = TypeCodingLocation.Method.decode()
-        let conformance = self.protocol(named: method.protocol, in: protocols)
-        let location = TypeCodingLocation(
-            method: method, conformance: conformance
-        )
-        return location.conformance == nil
-            && implementDecodable(location: location)
-            && (inherits?.decodable ?? true)
-    }
-
     /// Provides the syntax for decoding at the provided location.
     ///
     /// Uses member group to generate syntax, based on whether
@@ -153,14 +137,23 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
         }
 
         guard
-            let generated = group.decoding(in: context, from: newLocation)
+            let generated = group.decoding(
+                in: context, from: newLocation, class: decl.name.trimmed,
+                decodingSuperClass: overridden
+            )
         else { return nil }
-        var code: CodeBlockItemListSyntax =
-            if overridden {
+        var code = CodeBlockItemListSyntax {
+            if overridden, group.rejectsUnknownKeys {
+                """
+                let strictSuperDecoder = AllowedCodingKeys.forSuperClass(\(method.arg), of: \(decl.name.trimmed).self)
+                """
+                "try super.\(method.name)(\(method.argLabel): strictSuperDecoder)"
+                "try AllowedCodingKeys.requireSuperClass(strictSuperDecoder, type: \(decl.name.trimmed).self)"
+                "try AllowedCodingKeys.finish(\(method.arg), type: Self.self)"
+            } else if overridden {
                 "try super.\(method.name)(\(method.argLabel): \(method.arg))"
-            } else {
-                ""
             }
+        }
         code.insert(contentsOf: generated.code, at: code.startIndex)
         modifiers.append(contentsOf: generated.modifiers)
         return .init(

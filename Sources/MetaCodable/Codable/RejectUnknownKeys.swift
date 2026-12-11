@@ -32,15 +32,16 @@
 ///   ``Codable(commonStrategies:)`` and ``ConformDecodable(commonStrategies:)``
 ///   macros use this macro when performing expansion.
 ///
-/// - Important: This macro can be attached to `struct`s, `class`es without
-///   ``Inherits(decodable:encodable:)`` and `actor`s. Types decoded directly
-///   from the decoder, i.e. with `@CodedAt` without arguments, are checked
-///   along with the type if they use this macro as well. Otherwise, unsupported
-///   keys aren't rejected for the type, which is also the case if decoding of
-///   such a type fails and the failure is recovered, i.e. with
-///   ``Default(_:)``. Types composing types using
-///   this macro, including the ones in between, need this macro as well,
-///   as the composed types otherwise reject the keys of the composing type.
+/// - Important: This macro can be attached to `struct`s, `class`es and
+///   `actor`s. Types decoded directly from the decoder, i.e. with `@CodedAt`
+///   without arguments, and super classes are checked along with the type if
+///   they use this macro as well. Otherwise, unsupported keys aren't rejected
+///   for the type, which is also the case if decoding of such a type fails and
+///   the failure is recovered, i.e. with ``Default(_:)``. Decoding fails for
+///   a class whose super class doesn't use this macro. Types composing types
+///   using this macro, including the ones in between, and subclasses of
+///   classes using this macro need this macro as well, as the other types
+///   otherwise reject their keys.
 @attached(peer)
 @available(swift 5.9)
 public macro RejectUnknownKeys() =

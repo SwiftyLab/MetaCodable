@@ -36,7 +36,6 @@ package struct RejectUnknownKeys: PeerAttribute {
     /// * Macro usage is not duplicated for the same declaration.
     /// * This attribute must be combined with `Codable` or
     ///   `ConformDecodable` attribute.
-    /// * This attribute mustn't be combined with `Inherits` attribute.
     /// * Attached declaration is a struct, class or actor declaration.
     ///
     /// - Returns: The built diagnoser instance.
@@ -44,7 +43,6 @@ package struct RejectUnknownKeys: PeerAttribute {
         AggregatedDiagnosticProducer {
             shouldNotDuplicate()
             mustBeCombined(with: Codable.self, or: ConformDecodable.self)
-            cantBeCombined(with: Inherits.self)
             expect(
                 syntaxes: StructDeclSyntax.self, ClassDeclSyntax.self,
                 ActorDeclSyntax.self
