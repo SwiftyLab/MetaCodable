@@ -24,6 +24,8 @@ where
     /// The `CodingKeys` map containing keys
     /// and generated case names.
     let codingKeys: CodingKeysMap
+    /// Whether decoding fails when unsupported keys are present.
+    let rejectsUnknownKeys: Bool
 
     /// Creates a new member group from provided data.
     ///
@@ -44,6 +46,7 @@ where
         ) -> PathRegistration<MemberSyntax, Output>
     ) {
         self.constraintGenerator = .init(decl: decl)
+        self.rejectsUnknownKeys = RejectUnknownKeys(from: decl) != nil
         var decodingNode = PropertyVariableTreeNode()
         var encodingNode = PropertyVariableTreeNode()
         for member in decl.codableMembers(input: memberInput) {
@@ -90,12 +93,19 @@ where
         from location: TypeCodingLocation
     ) -> TypeGenerated? {
         guard let conformance = location.conformance else { return nil }
+        let arg = location.method.arg
         let syntax = CodeBlockItemListSyntax {
+            if rejectsUnknownKeys {
+                "let \(arg) = (\(decodingNode.allowedKeys) as AllowedCodingKeys).scoped(for: \(arg), expecting: \(literal: decodingNode.variables.count))"
+            }
             let nLocation = PropertyVariableTreeNode.CodingLocation.withCoder(
                 location.method.arg, keyType: codingKeys.type
             )
             decodingNode.decoding(in: context, from: nLocation).combined()
             nLocation.decoding(in: context)
+            if rejectsUnknownKeys {
+                "try AllowedCodingKeys.finish(\(arg), type: Self.self)"
+            }
         }
         return .init(
             code: syntax, modifiers: [],

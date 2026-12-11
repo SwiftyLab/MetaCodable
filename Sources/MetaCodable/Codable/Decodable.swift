@@ -29,6 +29,7 @@
 ///   * Use ``CodingKeys(_:)`` to work with different case style `CodingKey`s.
 ///   * Use ``IgnoreCodingInitialized()`` to ignore decoding
 ///     all initialized properties/case associated variables.
+///   * Use ``RejectUnknownKeys()`` to fail decoding on unsupported keys.
 ///
 /// # Effect
 /// This macro composes extension macro expansion for `Decodable`

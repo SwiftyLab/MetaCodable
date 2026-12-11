@@ -108,6 +108,22 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
         }
     }
 
+    /// Whether generated decoding also decodes the super class.
+    ///
+    /// - Parameter protocols: The protocols to add conformances to.
+    /// - Returns: Whether the class inherits `Decodable` conformance
+    ///   and decodes the super class in its implementation.
+    func decodesSuperClass(conformingTo protocols: [TypeSyntax]) -> Bool {
+        let method = TypeCodingLocation.Method.decode()
+        let conformance = self.protocol(named: method.protocol, in: protocols)
+        let location = TypeCodingLocation(
+            method: method, conformance: conformance
+        )
+        return location.conformance == nil
+            && implementDecodable(location: location)
+            && (inherits?.decodable ?? true)
+    }
+
     /// Provides the syntax for decoding at the provided location.
     ///
     /// Uses member group to generate syntax, based on whether

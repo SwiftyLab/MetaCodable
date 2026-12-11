@@ -136,6 +136,9 @@ where Self: PropertyVariable, Wrapped: PropertyVariable {
     /// Provides the number of variables underlying variable depends on.
     var dependenciesCount: UInt { base.dependenciesCount }
 
+    /// Provides the additional keys of the underlying variable.
+    var additionalDecodingKeys: [String] { base.additionalDecodingKeys }
+
     /// Checks whether this variable is dependent on the provided variable.
     ///
     /// Provides whether provided variable needs to be decoded first,
