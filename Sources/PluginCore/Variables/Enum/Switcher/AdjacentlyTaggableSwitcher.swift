@@ -155,6 +155,21 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
         let decodingKeys = codingKeys.add(
             keys: key.decoding, field: identifier, context: context
         )
+        // identifier keys relative to the decoder the cases are decoded from
+        let identifierPath: [String]? =
+            if decoder.text == coder.text {
+                key.decoding
+            } else if key.decoding.count > location.contentPath.count,
+                key.decoding.starts(with: location.contentPath)
+            {
+                Array(key.decoding.dropFirst(location.contentPath.count))
+            } else {
+                nil
+            }
+        let identifierKeys: ExprSyntax? = identifierPath?.reversed()
+            .reduce(nil) { nested, key in
+                "[\(literal: key): \(nested ?? "nil")]" as ExprSyntax
+            }
 
         let containerType: TypeSyntax
         let propLocation: PropertyCodingLocation
@@ -166,6 +181,7 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
             containerType = "any Decoder"
         }
 
+        let rootDecoder = location.strictRootDecoderName
         var idetifierDecodingSyntax =
             EnumVariable.CaseValue.TypeOf.all(
                 inheritedType: identifierType
@@ -176,7 +192,9 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
                     over: .init(syntax: "\(identifier)", type: type),
                     at: location, from: decoder,
                     in: context, withDefaultCase: true,
-                    forceDecodingReturn: forceDecodingReturn
+                    forceDecodingReturn: forceDecodingReturn,
+                    additionalKeys: identifierKeys,
+                    rootDecoder: decoder.text != coder.text ? rootDecoder : nil
                 ) { _ in "" }
 
                 guard let switchExpr = switchExpr, switchExpr.cases.count > 1
@@ -209,6 +227,7 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
             } as [CodeBlockItemListSyntax]
 
         if rawRepresentable {
+            let adjacent = decoder.text != coder.text
             let rawVariable = createRawValueVariable()
             let decoding = rawVariable.decoding(
                 in: context, from: propLocation
@@ -224,18 +243,37 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
                         rawValue = nil
                     }
                     """
-                    """
-                    if let rawValue = rawValue, let selfValue = Self(rawValue: rawValue) {
-                        self = selfValue
-                        return
+                    if location.rejectsUnknownKeys,
+                        let keys = identifierKeys ?? (adjacent ? "[:]" : nil)
+                    {
+                        // raw value cases have no payload keys
+                        try! IfExprSyntax(
+                            "if let rawValue = rawValue, let selfValue = Self(rawValue: rawValue)"
+                        ) {
+                            "try (\(keys) as AllowedCodingKeys).reject(in: \(adjacent ? decoder : coder), type: Self.self)"
+                            if adjacent {
+                                "try AllowedCodingKeys.finish(\(rootDecoder), type: Self.self)"
+                            }
+                            "self = selfValue"
+                            "return"
+                        }
+                    } else {
+                        """
+                        if let rawValue = rawValue, let selfValue = Self(rawValue: rawValue) {
+                            self = selfValue
+                            return
+                        }
+                        """
                     }
-                    """
                 },
                 at: 0
             )
         }
 
         return CodeBlockItemListSyntax {
+            if location.rejectsUnknownKeys, decoder.text != coder.text {
+                "let \(rootDecoder) = try (\(decodingNode.allowedKeys) as AllowedCodingKeys).rejecting(in: \(coder), type: Self.self)"
+            }
             if !idetifierDecodingSyntax.isEmpty {
                 "var \(container): \(containerType)"
                 decodingNode.decoding(
@@ -244,7 +282,8 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
                 ).combined()
 
                 if containerType.isOptionalTypeSyntax {
-                    let needsContainer = location.cases.contains { variable, _ in
+                    let needsContainer = location.cases.contains {
+                        variable, _ in
                         variable.variables.contains { $0.label != nil }
                     }
                     let topContainerOptional = decodingNode.children
@@ -259,7 +298,8 @@ extension InternallyTaggedEnumSwitcher: AdjacentlyTaggableSwitcher {
                         }
 
                     let header: SyntaxNodeString =
-                        needsContainer && topContainerOptional && !rawRepresentable
+                        needsContainer && topContainerOptional
+                            && !rawRepresentable
                         ? "if let \(container) = \(container), let \(location.container) = \(location.container)"
                         : "if let \(container) = \(container)"
                     try! IfExprSyntax(header) {

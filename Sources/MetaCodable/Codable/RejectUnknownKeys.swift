@@ -32,8 +32,17 @@
 ///   ``Codable(commonStrategies:)`` and ``ConformDecodable(commonStrategies:)``
 ///   macros use this macro when performing expansion.
 ///
-/// - Important: This macro can be attached to `struct`s, `class`es and
-///   `actor`s. Types decoded directly from the decoder, i.e. with `@CodedAt`
+/// For enums, the keys of the matched case are checked along with the keys
+/// that identify the case, for all kinds of tagging. For ``UnTagged()`` enums,
+/// cases with unsupported keys are skipped as unmatched, unless the enum is
+/// decoded directly from the decoder of another type, where the first case
+/// that can be decoded is used. A tag nested in a container, i.e. with
+/// ``CodedAt(_:)`` key path `"meta", "type"`, is not recognized by a case
+/// payload type decoding that same container, i.e. `meta`, as its own type
+/// using this macro, which rejects the tag key.
+///
+/// - Important: This macro can be attached to `struct`s, `class`es, `actor`s
+///   and `enum`s. Types decoded directly from the decoder, i.e. with `@CodedAt`
 ///   without arguments, and super classes are checked along with the type if
 ///   they use this macro as well. Otherwise, unsupported keys aren't rejected
 ///   for the type, which is also the case if decoding of such a type fails and

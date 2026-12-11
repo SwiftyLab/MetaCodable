@@ -36,7 +36,7 @@ package struct RejectUnknownKeys: PeerAttribute {
     /// * Macro usage is not duplicated for the same declaration.
     /// * This attribute must be combined with `Codable` or
     ///   `ConformDecodable` attribute.
-    /// * Attached declaration is a struct, class or actor declaration.
+    /// * Attached declaration is a struct, class, actor or enum declaration.
     ///
     /// - Returns: The built diagnoser instance.
     func diagnoser() -> DiagnosticProducer {
@@ -45,7 +45,7 @@ package struct RejectUnknownKeys: PeerAttribute {
             mustBeCombined(with: Codable.self, or: ConformDecodable.self)
             expect(
                 syntaxes: StructDeclSyntax.self, ClassDeclSyntax.self,
-                ActorDeclSyntax.self
+                ActorDeclSyntax.self, EnumDeclSyntax.self
             )
         }
     }

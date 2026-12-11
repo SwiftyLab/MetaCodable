@@ -28,6 +28,49 @@ public struct AllowedCodingKeys: ExpressibleByDictionaryLiteral {
         self.keys = Dictionary(elements) { _, last in last }
     }
 
+    /// Provides the allowed keys along with the provided keys.
+    ///
+    /// - Parameter other: The keys to include.
+    /// - Returns: The combined keys.
+    public func adding(_ other: AllowedCodingKeys) -> AllowedCodingKeys {
+        combined(with: other)
+    }
+
+    /// Throws if the decoder's keyed container has unsupported keys.
+    ///
+    /// - Parameters:
+    ///   - decoder: The decoder to check.
+    ///   - type: The type being decoded.
+    ///
+    /// - Throws: `DecodingError.dataCorrupted` listing the unsupported keys.
+    public func reject(in decoder: any Decoder, type: Any.Type) throws {
+        try Self.finish(rejecting(in: decoder, type: type), type: type)
+    }
+
+    /// Throws if the decoder's keyed container has unsupported keys, deferring
+    /// the registration of the keys with the type decoding from the decoder.
+    ///
+    /// If the decoder belongs to a type composing the decoding type, the keys
+    /// are registered only when the returned decoder is passed to
+    /// `finish(_:type:)`, which must happen once decoding succeeds.
+    ///
+    /// - Parameters:
+    ///   - decoder: The decoder to check.
+    ///   - type: The type being decoded.
+    ///
+    /// - Returns: The decoder to finish with.
+    /// - Throws: `DecodingError.dataCorrupted` listing the unsupported keys.
+    public func rejecting(
+        in decoder: any Decoder, type: Any.Type
+    ) throws -> any Decoder {
+        let tracked = scoped(for: decoder, expecting: 0)
+        guard (tracked as? ScopedDecoder)?.scope.parent == nil else {
+            return tracked
+        }
+        try Self.finish(tracked, type: type)
+        return decoder
+    }
+
     /// Provides the decoder to decode the type with.
     ///
     /// The decoder tracks the keys of the type and the types decoded directly

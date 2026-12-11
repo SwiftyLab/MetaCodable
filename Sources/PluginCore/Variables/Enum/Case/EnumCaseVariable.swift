@@ -12,6 +12,11 @@ where CodingLocation == EnumCaseCodingLocation, Generated == EnumCaseGenerated {
     /// Represents all the associated variable data available in this
     /// enum-case declaration data.
     var variables: [any AssociatedVariable] { get }
+    /// The keys recognized while decoding this case.
+    ///
+    /// The `AllowedCodingKeys` literal of the keys decoded for the case, and
+    /// the number of values decoded directly from the decoder.
+    var allowedDecodingKeys: (literal: ExprSyntax, directCount: Int) { get }
 }
 
 extension EnumCaseVariable {

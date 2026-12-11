@@ -201,6 +201,114 @@ struct RejectUnknownKeysTests {
     }
 
     @Codable
+    @RejectUnknownKeys
+    enum ExternalCommand {
+        case load(key: String)
+        case item(RejectUnknownKeysTests.Inner)
+        case reset
+    }
+
+    @Codable
+    @CodedAt("type")
+    @RejectUnknownKeys
+    enum InternalCommand {
+        case load(key: String)
+        case item(RejectUnknownKeysTests.Inner)
+        case lenient(RejectUnknownKeysTests.Lenient)
+        case reset
+    }
+
+    @Codable
+    @CodedAt("type")
+    @ContentAt("content")
+    @RejectUnknownKeys
+    enum AdjacentCommand {
+        case load(key: String)
+        case reset
+    }
+
+    @Codable
+    @UnTagged
+    @RejectUnknownKeys
+    enum UntaggedValue {
+        case first(x: Int)
+        case second(y: Int)
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    enum LabelClash {
+        case load(strictDecoder: String)
+    }
+
+    @Codable
+    @CodedAt("type")
+    @RejectUnknownKeys
+    enum RawStatus: String {
+        case ready
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    enum PartialCommand {
+        case load(key: String)
+        @IgnoreDecoding
+        case reset
+    }
+
+    @Codable
+    @UnTagged
+    @RejectUnknownKeys
+    enum MixedUntagged {
+        case item(RejectUnknownKeysTests.Inner, key: String)
+        case other(flag: Bool)
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct DefaultedEnumChild {
+        @CodedAt
+        @Default(RejectUnknownKeysTests.ExternalCommand?.none)
+        let command: RejectUnknownKeysTests.ExternalCommand?
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct ParentOfAdjacentStatus {
+        @CodedAt
+        let status: RejectUnknownKeysTests.AdjacentStatus
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    struct ParentOfUntagged {
+        @CodedAt
+        let value: RejectUnknownKeysTests.UntaggedValue
+    }
+
+    @Codable
+    @RejectUnknownKeys
+    enum EscapedLabelClash {
+        case load(`strictDecoder`: String)
+    }
+
+    @Codable
+    @CodedAt("type")
+    @ContentAt("content")
+    @RejectUnknownKeys
+    enum AdjacentStatus: String {
+        case ready
+    }
+
+    @Codable
+    @CodedAt("content", "type")
+    @ContentAt("content")
+    @RejectUnknownKeys
+    enum NestedTagCommand {
+        case load(key: String)
+    }
+
+    @Codable
     struct Lenient {
         let value: Int
     }
@@ -508,6 +616,14 @@ struct RejectUnknownKeysTests {
     }
 
     @Test
+    func discardsKeysOfComposedEnumsFailingToDecode() throws {
+        let value = try decode(
+            DefaultedEnumChild.self, #"{"item":{},"extra":1}"#
+        )
+        #expect(value.command == nil)
+    }
+
+    @Test
     func requiresSuperClassesWhenComposed() throws {
         let error = try unsupportedKeysError(
             WrapsChildOfLenient.self, #"{"id":1,"name":"n"}"#
@@ -519,6 +635,159 @@ struct RejectUnknownKeysTests {
     func skipsValidationForLenientComposedTypesInSubClasses() throws {
         let json = #"{"id":1,"value":2,"x":3}"#
         #expect(try decode(ChildWithLenientComposed.self, json).id == 1)
+    }
+
+    @Test
+    func rejectsUnknownKeysInExternallyTaggedEnums() throws {
+        let json = #"{"load":{"key":"k"}"#
+        guard case .load(let key) = try decode(ExternalCommand.self, json + "}")
+        else {
+            Issue.record("Expected load case")
+            return
+        }
+        #expect(key == "k")
+        #expect(
+            try unsupportedKeys(ExternalCommand.self, json + #","x":1}"#)
+                .keys == "x."
+        )
+        #expect(
+            try unsupportedKeys(
+                ExternalCommand.self, #"{"load":{"key":"k","y":1}}"#
+            ).keys == "y."
+        )
+        _ = try decode(ExternalCommand.self, #"{"reset":{}}"#)
+        #expect(
+            try unsupportedKeys(
+                ExternalCommand.self, #"{"item":{"value":1,"z":1}}"#
+            ).keys == "z."
+        )
+    }
+
+    @Test
+    func rejectsUnknownKeysInInternallyTaggedEnums() throws {
+        let load = #"{"type":"load","key":"k""#
+        _ = try decode(InternalCommand.self, load + "}")
+        #expect(
+            try unsupportedKeys(InternalCommand.self, load + #","x":1}"#)
+                .keys == "x."
+        )
+        let item = #"{"type":"item","value":1"#
+        _ = try decode(InternalCommand.self, item + "}")
+        #expect(
+            try unsupportedKeys(InternalCommand.self, item + #","x":1}"#)
+                .keys == "x."
+        )
+        _ = try decode(InternalCommand.self, #"{"type":"reset"}"#)
+        #expect(
+            try unsupportedKeys(
+                InternalCommand.self, #"{"type":"reset","x":1}"#
+            ).keys == "x."
+        )
+        let lenient = #"{"type":"lenient","value":1,"x":1}"#
+        _ = try decode(InternalCommand.self, lenient)
+    }
+
+    @Test
+    func rejectsUnknownKeysInAdjacentlyTaggedEnums() throws {
+        let valid = #"{"type":"load","content":{"key":"k"}}"#
+        _ = try decode(AdjacentCommand.self, valid)
+        #expect(
+            try unsupportedKeys(
+                AdjacentCommand.self,
+                #"{"type":"load","content":{"key":"k","x":1}}"#
+            ).keys == "x."
+        )
+        #expect(
+            try unsupportedKeys(
+                AdjacentCommand.self,
+                #"{"type":"reset","content":{},"y":1}"#
+            ).keys == "y."
+        )
+    }
+
+    @Test
+    func allowsTagsNestedInAdjacentContent() throws {
+        let json = #"{"content":{"type":"load","key":"k""#
+        _ = try decode(NestedTagCommand.self, json + "}}")
+        #expect(
+            try unsupportedKeys(NestedTagCommand.self, json + #","x":1}}"#)
+                .keys == "x."
+        )
+    }
+
+    @Test
+    func rejectsUnknownKeysInUntaggedEnums() throws {
+        _ = try decode(UntaggedValue.self, #"{"x":1}"#)
+        _ = try decode(UntaggedValue.self, #"{"y":1}"#)
+        #expect(throws: DecodingError.self) {
+            try decode(UntaggedValue.self, #"{"x":1,"z":1}"#)
+        }
+    }
+
+    @Test
+    func avoidsConflictsWithAssociatedValueNames() throws {
+        _ = try decode(LabelClash.self, #"{"load":{"strictDecoder":"x"}}"#)
+    }
+
+    @Test
+    func avoidsConflictsWithEscapedAssociatedValueNames() throws {
+        _ = try decode(
+            EscapedLabelClash.self, #"{"load":{"strictDecoder":"x"}}"#)
+    }
+
+    @Test
+    func rejectsUnknownKeysInAdjacentlyTaggedRawValueEnums() throws {
+        _ = try decode(AdjacentStatus.self, #"{"type":"ready"}"#)
+        #expect(
+            try unsupportedKeys(
+                AdjacentStatus.self, #"{"type":"ready","content":{"x":1}}"#
+            ).keys == "x."
+        )
+    }
+
+    @Test
+    func rejectsUnknownKeysAroundComposedRawValueEnums() throws {
+        _ = try decode(ParentOfAdjacentStatus.self, #"{"type":"ready"}"#)
+        #expect(
+            try unsupportedKeysError(
+                ParentOfAdjacentStatus.self, #"{"type":"ready","x":1}"#
+            ).contains("x")
+        )
+    }
+
+    @Test
+    func rejectsUnknownKeysInRawValueEnums() throws {
+        _ = try decode(RawStatus.self, #"{"type":"ready"}"#)
+        #expect(
+            try unsupportedKeys(RawStatus.self, #"{"type":"ready","x":1}"#)
+                .keys == "x."
+        )
+    }
+
+    @Test
+    func ignoresKeysOfCasesNotDecoded() throws {
+        #expect(
+            try unsupportedKeys(
+                PartialCommand.self, #"{"load":{"key":"k"},"reset":{}}"#
+            ).keys == "reset."
+        )
+    }
+
+    @Test
+    func scopesUntaggedCasesWithDirectValues() throws {
+        _ = try decode(MixedUntagged.self, #"{"value":1,"key":"k"}"#)
+        #expect(throws: DecodingError.self) {
+            try decode(MixedUntagged.self, #"{"value":1,"key":"k","x":1}"#)
+        }
+    }
+
+    @Test
+    func commitsOnlySuccessfulUntaggedAttempts() throws {
+        _ = try decode(ParentOfUntagged.self, #"{"y":1}"#)
+        #expect(
+            try unsupportedKeys(ParentOfUntagged.self, #"{"y":1,"z":1}"#)
+                .keys == "z."
+        )
     }
 
     @Test
@@ -556,23 +825,26 @@ struct RejectUnknownKeysTests {
     }
 
     @Test
-    func misuseOnEnum() {
+    func externallyTaggedExpansion() {
         assertMacroExpansion(
             """
-            @ConformDecodable
+            @Codable
             @RejectUnknownKeys
             enum SomeCodable {
-                case one
+                case one(key: String)
+                case two
             }
             """,
             expandedSource:
                 """
                 enum SomeCodable {
-                    case one
+                    case one(key: String)
+                    case two
                 }
 
                 extension SomeCodable: Decodable {
                     init(from decoder: any Decoder) throws {
+                        let strictRootDecoder = try ([DecodingKeys.one.stringValue: nil, DecodingKeys.two.stringValue: nil] as AllowedCodingKeys).rejecting(in: decoder, type: Self.self)
                         let container = try decoder.container(keyedBy: DecodingKeys.self)
                         guard container.allKeys.count == 1 else {
                             let context = DecodingError.Context(
@@ -584,28 +856,136 @@ struct RejectUnknownKeysTests {
                         let contentDecoder = try container.superDecoder(forKey: container.allKeys.first.unsafelyUnwrapped)
                         switch container.allKeys.first.unsafelyUnwrapped {
                         case DecodingKeys.one:
-                            self = .one
+                            let strictDecoder = (["key": nil] as AllowedCodingKeys).scoped(for: contentDecoder, expecting: 0)
+                            let key: String
+                            let container = try strictDecoder.container(keyedBy: CodingKeys.self)
+                            key = try container.decode(String.self, forKey: CodingKeys.key)
+                            try AllowedCodingKeys.finish(strictDecoder, type: Self.self)
+                            try AllowedCodingKeys.finish(strictRootDecoder, type: Self.self)
+                            self = .one(key: key)
+                        case DecodingKeys.two:
+                            let strictDecoder = ([:] as AllowedCodingKeys).scoped(for: contentDecoder, expecting: 0)
+                            try AllowedCodingKeys.finish(strictDecoder, type: Self.self)
+                            try AllowedCodingKeys.finish(strictRootDecoder, type: Self.self)
+                            self = .two
+                        }
+                    }
+                }
+
+                extension SomeCodable: Encodable {
+                    func encode(to encoder: any Encoder) throws {
+                        var container = encoder.container(keyedBy: CodingKeys.self)
+                        switch self {
+                        case .one(key: let key):
+                            let contentEncoder = container.superEncoder(forKey: CodingKeys.one)
+                            var container = contentEncoder.container(keyedBy: CodingKeys.self)
+                            try container.encode(key, forKey: CodingKeys.key)
+                        case .two:
+                            let _ = container.superEncoder(forKey: CodingKeys.two)
                         }
                     }
                 }
 
                 extension SomeCodable {
+                    enum CodingKeys: String, CodingKey {
+                        case key = "key"
+                        case one = "one"
+                        case two = "two"
+                    }
                     enum DecodingKeys: String, CodingKey {
                         case one = "one"
+                        case two = "two"
                     }
                 }
-                """,
-            diagnostics: [
-                .init(
-                    id: RejectUnknownKeys.misuseID,
-                    message:
-                        "@RejectUnknownKeys only applicable to struct or class or actor declarations",
-                    line: 2, column: 1,
-                    fixIts: [
-                        .init(message: "Remove @RejectUnknownKeys attribute")
-                    ]
-                )
-            ]
+                """
+        )
+    }
+
+    @Test
+    func internallyTaggedExpansion() {
+        assertMacroExpansion(
+            """
+            @Codable
+            @CodedAt("type")
+            @RejectUnknownKeys
+            enum SomeCodable {
+                case one(key: String)
+                case two
+            }
+            """,
+            expandedSource:
+                """
+                enum SomeCodable {
+                    case one(key: String)
+                    case two
+                }
+
+                extension SomeCodable: Decodable {
+                    init(from decoder: any Decoder) throws {
+                        var typeContainer: KeyedDecodingContainer<CodingKeys>?
+                        let container = try? decoder.container(keyedBy: CodingKeys.self)
+                        if let container = container {
+                            typeContainer = container
+                        } else {
+                            typeContainer = nil
+                        }
+                        if let typeContainer = typeContainer, let container = container {
+                            let typeString: String?
+                            do {
+                                typeString = try typeContainer.decodeIfPresent(String.self, forKey: CodingKeys.type) ?? nil
+                            } catch {
+                                typeString = nil
+                            }
+                            if let typeString = typeString {
+                                switch typeString {
+                                case "one":
+                                    let strictDecoder = (["key": nil] as AllowedCodingKeys).adding(["type": nil]).scoped(for: decoder, expecting: 0)
+                                    let key: String
+                                    let container = try strictDecoder.container(keyedBy: CodingKeys.self)
+                                    key = try container.decode(String.self, forKey: CodingKeys.key)
+                                    try AllowedCodingKeys.finish(strictDecoder, type: Self.self)
+                                    self = .one(key: key)
+                                    return
+                                case "two":
+                                    let strictDecoder = ([:] as AllowedCodingKeys).adding(["type": nil]).scoped(for: decoder, expecting: 0)
+                                    try AllowedCodingKeys.finish(strictDecoder, type: Self.self)
+                                    self = .two
+                                    return
+                                default:
+                                    break
+                                }
+                            }
+                        }
+                        let context = DecodingError.Context(
+                            codingPath: decoder.codingPath,
+                            debugDescription: "Couldn't match any cases."
+                        )
+                        throw DecodingError.typeMismatch(Self.self, context)
+                    }
+                }
+
+                extension SomeCodable: Encodable {
+                    func encode(to encoder: any Encoder) throws {
+                        let container = encoder.container(keyedBy: CodingKeys.self)
+                        var typeContainer = container
+                        switch self {
+                        case .one(key: let key):
+                            try typeContainer.encode("one", forKey: CodingKeys.type)
+                            var container = encoder.container(keyedBy: CodingKeys.self)
+                            try container.encode(key, forKey: CodingKeys.key)
+                        case .two:
+                            try typeContainer.encode("two", forKey: CodingKeys.type)
+                        }
+                    }
+                }
+
+                extension SomeCodable {
+                    enum CodingKeys: String, CodingKey {
+                        case type = "type"
+                        case key = "key"
+                    }
+                }
+                """
         )
     }
 

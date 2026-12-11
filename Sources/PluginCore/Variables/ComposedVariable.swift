@@ -183,6 +183,12 @@ where Self: EnumCaseVariable, Wrapped: EnumCaseVariable {
     ///
     /// Provides associated variables of the underlying variable value.
     var variables: [any AssociatedVariable] { base.variables }
+    /// The keys recognized while decoding this case.
+    ///
+    /// Provides the keys of the underlying variable value.
+    var allowedDecodingKeys: (literal: ExprSyntax, directCount: Int) {
+        base.allowedDecodingKeys
+    }
 }
 
 extension ComposedVariable where Self: TypeVariable, Wrapped: TypeVariable {

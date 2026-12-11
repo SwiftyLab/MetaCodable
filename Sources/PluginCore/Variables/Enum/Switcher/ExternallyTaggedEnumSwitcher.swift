@@ -117,7 +117,23 @@ package struct ExternallyTaggedEnumSwitcher: TaggedEnumSwitcherVariable {
         let container = location.container
         let keyType = decodingKeys.type
         let expr: ExprSyntax = "\(container).allKeys.first.unsafelyUnwrapped"
+        let rootDecoder = location.strictRootDecoderName
         return CodeBlockItemListSyntax {
+            if location.rejectsUnknownKeys {
+                let keys = DictionaryElementListSyntax {
+                    for (`case`, value) in location.cases
+                    where `case`.decode ?? true {
+                        for expr in value.decodeExprs where expr.type == .string
+                        {
+                            DictionaryElementSyntax(
+                                key: "\(expr.syntax).stringValue" as ExprSyntax,
+                                value: "nil" as ExprSyntax
+                            )
+                        }
+                    }
+                }
+                "let \(rootDecoder) = try (\(DictionaryExprSyntax(content: .elements(keys))) as AllowedCodingKeys).rejecting(in: \(coder), type: Self.self)"
+            }
             "let \(container) = try \(coder).container(keyedBy: \(keyType))"
             """
             guard \(container).allKeys.count == 1 else {
@@ -135,7 +151,8 @@ package struct ExternallyTaggedEnumSwitcher: TaggedEnumSwitcherVariable {
             let switchExpr = self.decodeSwitchExpression(
                 over: .init(syntax: expr, type: .string), at: location,
                 from: contentDecoder,
-                in: context, withDefaultCase: location.hasDefaultCase
+                in: context, withDefaultCase: location.hasDefaultCase,
+                rootDecoder: rootDecoder
             ) { _ in "" }
             if let switchExpr = switchExpr {
                 switchExpr

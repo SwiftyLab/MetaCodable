@@ -49,6 +49,13 @@ struct BasicEnumCaseVariable: EnumCaseVariable {
     /// this list maintains all variables in the order of their appearance.
     let variables: [any AssociatedVariable]
 
+    /// The keys recognized while decoding this case.
+    ///
+    /// Provides the keys decoded for the case, and the number of values
+    /// decoded directly from the decoder.
+    var allowedDecodingKeys: (literal: ExprSyntax, directCount: Int) {
+        (decodingData.allowedKeys, decodingData.variables.count)
+    }
     /// The associated attributes decoding data.
     ///
     /// Only variables registered with this data will be decoded
