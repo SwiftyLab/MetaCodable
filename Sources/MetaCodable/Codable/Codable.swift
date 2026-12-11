@@ -31,6 +31,7 @@
 ///   * Use ``CodingKeys(_:)`` to work with different case style `CodingKey`s.
 ///   * Use ``IgnoreCodingInitialized()`` to ignore decoding and encoding
 ///     all initialized properties/case associated variables.
+///   * Use ``RejectUnknownKeys()`` to fail decoding on unsupported keys.
 ///   * Generate protocol decoding/encoding ``HelperCoder``s with build tool
 ///     plugin `MetaProtocolCodable` from ``DynamicCodable`` types.
 ///

@@ -21,6 +21,11 @@ where Wrapped: PropertyVariable {
     /// this variable could be encoded at.
     let additionalKeys: OrderedSet<CodingKeysMap.Key>
 
+    /// Provides the additional keys along with the underlying variable's.
+    var additionalDecodingKeys: [String] {
+        additionalKeys.map(\.description) + base.additionalDecodingKeys
+    }
+
     /// Provides the code syntax for decoding this variable
     /// at the provided location.
     ///
