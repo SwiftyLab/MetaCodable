@@ -19,7 +19,7 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
     var inherits: Inherits? {
         for attribute in decl.attributes {
             guard
-                case let .attribute(attribute) = attribute,
+                case .attribute(let attribute) = attribute,
                 let attr = Inherits(from: attribute)
             else { continue }
             return attr
@@ -137,14 +137,23 @@ struct ClassVariable: TypeVariable, DeclaredVariable {
         }
 
         guard
-            let generated = group.decoding(in: context, from: newLocation)
+            let generated = group.decoding(
+                in: context, from: newLocation, class: decl.name.trimmed,
+                decodingSuperClass: overridden
+            )
         else { return nil }
-        var code: CodeBlockItemListSyntax =
-            if overridden {
+        var code = CodeBlockItemListSyntax {
+            if overridden, group.rejectsUnknownKeys {
+                """
+                let strictSuperDecoder = AllowedCodingKeys.forSuperClass(\(method.arg), of: \(decl.name.trimmed).self)
+                """
+                "try super.\(method.name)(\(method.argLabel): strictSuperDecoder)"
+                "try AllowedCodingKeys.requireSuperClass(strictSuperDecoder, type: \(decl.name.trimmed).self)"
+                "try AllowedCodingKeys.finish(\(method.arg), type: Self.self)"
+            } else if overridden {
                 "try super.\(method.name)(\(method.argLabel): \(method.arg))"
-            } else {
-                ""
             }
+        }
         code.insert(contentsOf: generated.code, at: code.startIndex)
         modifiers.append(contentsOf: generated.modifiers)
         return .init(

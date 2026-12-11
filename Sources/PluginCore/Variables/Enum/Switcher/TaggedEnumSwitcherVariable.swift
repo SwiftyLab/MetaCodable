@@ -10,6 +10,38 @@ import SwiftSyntaxMacros
 /// based on tagging for both decoding and encoding.
 protocol TaggedEnumSwitcherVariable: EnumSwitcherVariable {}
 
+extension EnumCaseVariable {
+    /// The name of the decoder tracking the keys of the case.
+    ///
+    /// The name doesn't conflict with the names of associated variables.
+    var strictDecoderName: TokenSyntax {
+        var name = "strictDecoder"
+        while variables.contains(where: {
+            $0.name.text.filter { $0 != "`" } == name
+        }) {
+            name += "_"
+        }
+        return .identifier(name)
+    }
+}
+
+extension EnumSwitcherLocation {
+    /// The name of the decoder registering the keys identifying the case.
+    ///
+    /// The name doesn't conflict with the names of associated variables.
+    var strictRootDecoderName: TokenSyntax {
+        var name = "strictRootDecoder"
+        while cases.contains(where: { `case`, _ in
+            `case`.variables.contains {
+                $0.name.text.filter { $0 != "`" } == name
+            }
+        }) {
+            name += "_"
+        }
+        return .identifier(name)
+    }
+}
+
 extension TaggedEnumSwitcherVariable {
     /// Provides the switch expression for decoding.
     ///
@@ -25,6 +57,10 @@ extension TaggedEnumSwitcherVariable {
     ///   - forceDecodingReturn: Whether to force explicit `return` statements in each
     ///     switch case. When `true`, adds a `return` statement after the case assignment
     ///     for early exit. Defaults to `false` for backward compatibility.
+    ///   - additionalKeys: The `AllowedCodingKeys` literal of keys decoded
+    ///     from the same decoder as the cases, along with case keys.
+    ///   - rootDecoder: The decoder deferring the registration of the keys
+    ///     identifying the case, finished once the case is decoded.
     ///   - preSyntax: The callback to generate case variation data.
     ///
     /// - Returns: The generated switch expression.
@@ -35,6 +71,8 @@ extension TaggedEnumSwitcherVariable {
         in context: some MacroExpansionContext,
         withDefaultCase default: Bool,
         forceDecodingReturn: Bool = false,
+        additionalKeys: ExprSyntax? = nil,
+        rootDecoder: TokenSyntax? = nil,
         preSyntax: (TokenSyntax) -> CodeBlockItemListSyntax
     ) -> SwitchExprSyntax? {
         var switchable = false
@@ -51,8 +89,12 @@ extension TaggedEnumSwitcherVariable {
                 // matches, leading to values being decoded from the wrong
                 // container.
                 if !values.isEmpty {
+                    let keys =
+                        location.rejectsUnknownKeys
+                        ? `case`.allowedDecodingKeys : nil
+                    let strictCoder = `case`.strictDecoderName
                     let cLocation = EnumCaseCodingLocation(
-                        coder: coder, values: values
+                        coder: keys == nil ? coder : strictCoder, values: values
                     )
                     let generated = `case`.decoding(
                         in: context, from: cLocation
@@ -60,7 +102,24 @@ extension TaggedEnumSwitcherVariable {
                     let _ = { switchable = true }()
                     SwitchCaseSyntax(label: .case(generated.label)) {
                         preSyntax("\(values.first!)")
+                        if let keys {
+                            let literal: ExprSyntax =
+                                "(\(keys.literal) as AllowedCodingKeys)"
+                            let allowed: ExprSyntax =
+                                if let additionalKeys {
+                                    "\(literal).adding(\(additionalKeys))"
+                                } else {
+                                    literal
+                                }
+                            "let \(strictCoder) = \(allowed).scoped(for: \(coder), expecting: \(literal: keys.directCount))"
+                        }
                         generated.code.combined()
+                        if keys != nil {
+                            "try AllowedCodingKeys.finish(\(strictCoder), type: Self.self)"
+                        }
+                        if location.rejectsUnknownKeys, let rootDecoder {
+                            "try AllowedCodingKeys.finish(\(rootDecoder), type: Self.self)"
+                        }
                         "\(location.codeExpr(`case`.name, `case`.variables))"
                         if forceDecodingReturn {
                             "return"
@@ -153,7 +212,8 @@ extension EnumSwitcherVariable {
 
                 let generatedCode = generated.code.combined()
                 SwitchCaseSyntax(label: .case(label)) {
-                    let preSyntax = preSyntax(("\(values.first!)", !generatedCode.isEmpty))
+                    let preSyntax = preSyntax(
+                        ("\(values.first!)", !generatedCode.isEmpty))
                     preSyntax
                     if !generatedCode.isEmpty {
                         generatedCode

@@ -667,6 +667,7 @@ let allMacros: [String: (Macro & Sendable).Type] = [
     "CodingKeys": MacroPlugin.CodingKeys.self,
     "IgnoreCodingInitialized": MacroPlugin.IgnoreCodingInitialized.self,
     "Inherits": MacroPlugin.Inherits.self,
+    "RejectUnknownKeys": MacroPlugin.RejectUnknownKeys.self,
     "UnTagged": MacroPlugin.UnTagged.self,
 ]
 #else
@@ -689,6 +690,7 @@ let allMacros: [String: (Macro & Sendable).Type] = [
     "CodingKeys": CodingKeys.self,
     "IgnoreCodingInitialized": IgnoreCodingInitialized.self,
     "Inherits": Inherits.self,
+    "RejectUnknownKeys": RejectUnknownKeys.self,
     "UnTagged": UnTagged.self,
 ]
 #endif

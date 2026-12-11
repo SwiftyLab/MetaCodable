@@ -25,6 +25,7 @@ Supercharge `Swift`'s `Codable` implementations with macros.
 - Allows to ignore specific properties/cases from decoding/encoding with ``IgnoreCoding()``, ``IgnoreDecoding()`` and ``IgnoreEncoding()``. Allows to ignore encoding based on custom conditions with ``IgnoreEncoding(if:)-1iuvv`` and ``IgnoreEncoding(if:)-7toka``.
 - Allows to use camel-case names for variables according to [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/#general-conventions), while enabling a type/case to work with different case style keys with ``CodingKeys(_:)``.
 - Allows to ignore all initialized properties of a type/case from decoding/encoding with ``IgnoreCodingInitialized()`` unless explicitly asked to decode/encode by attaching any coding attributes, i.e. ``CodedIn(_:)``, ``CodedAt(_:)``, ``CodedBy(_:)``, ``Default(_:)`` etc.
+- Allows to fail decoding when the data contains keys a type doesn't recognize, i.e. misspelled keys in configuration, with ``RejectUnknownKeys()``.
 - Allows to generate protocol decoding/encoding ``HelperCoder``s with `MetaProtocolCodable` build tool plugin from ``DynamicCodable`` types.
 
 [**See the limitations for this macro**](<doc:Limitations>).
@@ -86,6 +87,7 @@ Supercharge `Swift`'s `Codable` implementations with macros.
 - ``UnTagged()``
 - ``CodingKeys(_:)``
 - ``Inherits(decodable:encodable:)``
+- ``RejectUnknownKeys()``
 - ``CodableCommonStrategy``
 
 ### Helpers

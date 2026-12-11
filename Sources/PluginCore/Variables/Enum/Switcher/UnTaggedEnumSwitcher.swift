@@ -129,7 +129,13 @@ struct UnTaggedEnumSwitcher: EnumSwitcherVariable {
 
         let `case` = cases.removeFirst()
         let coder = location.coder
-        let cLocation = EnumCaseCodingLocation(coder: coder, values: [])
+        let keys =
+            location.rejectsUnknownKeys
+            ? `case`.variable.allowedDecodingKeys : nil
+        let strictCoder = `case`.variable.strictDecoderName
+        let cLocation = EnumCaseCodingLocation(
+            coder: keys == nil ? coder : strictCoder, values: []
+        )
         let generated = `case`.variable.decoding(in: context, from: cLocation)
         let nResult = decodingSyntax(for: &cases, from: location, in: context)
         let catchClauses = CatchClauseListSyntax {
@@ -143,6 +149,9 @@ struct UnTaggedEnumSwitcher: EnumSwitcherVariable {
         let doBlock = CodeBlockItemListSyntax {
             generated.code.codingSyntax
             generated.code.conditionalSyntax
+            if keys != nil {
+                "try AllowedCodingKeys.finish(\(strictCoder), type: Self.self)"
+            }
             location.codeExpr(eCase.name, eCase.variables)
             "return"
         }
@@ -156,6 +165,9 @@ struct UnTaggedEnumSwitcher: EnumSwitcherVariable {
         eVisitor.walk(doBlock)
 
         let syntax = CodeBlockItemListSyntax {
+            if let keys {
+                "let \(strictCoder) = (\(keys.literal) as AllowedCodingKeys).scoped(for: \(coder), expecting: \(literal: keys.directCount))"
+            }
             generated.code.containerSyntax
             if tVisitor.throws {
                 DoStmtSyntax(catchClauses: catchClauses) {
