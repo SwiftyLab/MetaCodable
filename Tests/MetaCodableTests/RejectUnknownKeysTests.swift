@@ -235,6 +235,21 @@ struct RejectUnknownKeysTests {
         case second(y: Int)
     }
 
+    @Codable(rejectUnknownKeys: true)
+    struct ParameterStrict {
+        let id: Int
+    }
+
+    @Codable(commonStrategies: [], rejectUnknownKeys: false)
+    struct ParameterLenient {
+        let id: Int
+    }
+
+    @ConformDecodable(rejectUnknownKeys: true)
+    struct DecodableParameterStrict {
+        let id: Int
+    }
+
     @Codable
     @RejectUnknownKeys
     enum LabelClash {
@@ -791,6 +806,23 @@ struct RejectUnknownKeysTests {
     }
 
     @Test
+    func supportsParameterForm() throws {
+        #expect(try decode(ParameterStrict.self, #"{"id":1}"#).id == 1)
+        #expect(
+            try unsupportedKeys(ParameterStrict.self, #"{"id":1,"x":1}"#)
+                .keys == "x."
+        )
+        #expect(
+            try decode(ParameterLenient.self, #"{"id":1,"x":1}"#).id == 1
+        )
+        #expect(
+            try unsupportedKeys(
+                DecodableParameterStrict.self, #"{"id":1,"x":1}"#
+            ).keys == "x."
+        )
+    }
+
+    @Test
     func leavesOtherTypesPermissive() throws {
         #expect(try decode(Lenient.self, #"{"value":1,"x":1}"#).value == 1)
     }
@@ -819,6 +851,109 @@ struct RejectUnknownKeysTests {
                     fixIts: [
                         .init(message: "Remove @RejectUnknownKeys attribute")
                     ]
+                )
+            ]
+        )
+    }
+
+    @Test
+    func invalidParameter() {
+        assertMacroExpansion(
+            """
+            @Codable(rejectUnknownKeys: flag)
+            struct SomeCodable {
+                var one: String
+            }
+            """,
+            expandedSource:
+                """
+                struct SomeCodable {
+                    var one: String
+                }
+                """,
+            diagnostics: [
+                .init(
+                    id: Codable.messageID("invalid-reject-unknown-keys"),
+                    message:
+                        "rejectUnknownKeys must be a true or false literal",
+                    line: 1, column: 10
+                )
+            ]
+        )
+    }
+
+    @Test
+    func invalidParameterOnClass() {
+        assertMacroExpansion(
+            """
+            @Codable(rejectUnknownKeys: flag)
+            class SomeCodable {
+                var one: String
+            }
+            """,
+            expandedSource:
+                """
+                class SomeCodable {
+                    var one: String
+
+                    required init(from decoder: any Decoder) throws {
+                        let container = try decoder.container(keyedBy: CodingKeys.self)
+                        self.one = try container.decode(String.self, forKey: CodingKeys.one)
+                    }
+
+                    func encode(to encoder: any Encoder) throws {
+                        var container = encoder.container(keyedBy: CodingKeys.self)
+                        try container.encode(self.one, forKey: CodingKeys.one)
+                    }
+
+                    enum CodingKeys: String, CodingKey {
+                        case one = "one"
+                    }
+                }
+                """,
+            diagnostics: [
+                .init(
+                    id: Codable.messageID("invalid-reject-unknown-keys"),
+                    message:
+                        "rejectUnknownKeys must be a true or false literal",
+                    line: 1, column: 10
+                )
+            ]
+        )
+    }
+
+    @Test
+    func invalidParameterOnConformDecodable() {
+        assertMacroExpansion(
+            """
+            @ConformDecodable(rejectUnknownKeys: flag)
+            class SomeCodable {
+                var one: String
+            }
+            """,
+            expandedSource:
+                """
+                class SomeCodable {
+                    var one: String
+
+                    required init(from decoder: any Decoder) throws {
+                        let container = try decoder.container(keyedBy: CodingKeys.self)
+                        self.one = try container.decode(String.self, forKey: CodingKeys.one)
+                    }
+
+                    enum CodingKeys: String, CodingKey {
+                        case one = "one"
+                    }
+                }
+                """,
+            diagnostics: [
+                .init(
+                    id: ConformDecodable.messageID(
+                        "invalid-reject-unknown-keys"
+                    ),
+                    message:
+                        "rejectUnknownKeys must be a true or false literal",
+                    line: 1, column: 19
                 )
             ]
         )

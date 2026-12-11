@@ -231,7 +231,7 @@ package struct EnumVariable: TypeVariable, DeclaredVariable {
         self.switcher = switcher
         self.codingKeys = codingKeys
         self.constraintGenerator = .init(decl: decl)
-        self.rejectsUnknownKeys = RejectUnknownKeys(from: decl) != nil
+        self.rejectsUnknownKeys = RejectUnknownKeys.isEnabled(for: decl)
         var cases: [(variable: any EnumCaseVariable, value: CaseValue)] = []
         for member in decl.codableMembers(input: self.codingKeys) {
             let variable = BasicEnumCaseVariable(

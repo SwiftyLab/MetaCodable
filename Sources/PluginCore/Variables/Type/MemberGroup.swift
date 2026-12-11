@@ -46,7 +46,7 @@ where
         ) -> PathRegistration<MemberSyntax, Output>
     ) {
         self.constraintGenerator = .init(decl: decl)
-        self.rejectsUnknownKeys = RejectUnknownKeys(from: decl) != nil
+        self.rejectsUnknownKeys = RejectUnknownKeys.isEnabled(for: decl)
         var decodingNode = PropertyVariableTreeNode()
         var encodingNode = PropertyVariableTreeNode()
         for member in decl.codableMembers(input: memberInput) {
