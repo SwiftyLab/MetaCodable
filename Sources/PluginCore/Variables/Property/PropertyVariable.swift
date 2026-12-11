@@ -68,6 +68,11 @@ where
     /// The number of variables that this variable depends
     /// on to be decoded first, before decoding this variable.
     var dependenciesCount: UInt { get }
+    /// Additional keys this variable is decoded from.
+    ///
+    /// The keys, other than the variable's coding key, that
+    /// the variable's value can be present at.
+    var additionalDecodingKeys: [String] { get }
     /// Checks whether this variable is dependent on the provided variable.
     ///
     /// Whether provided variable needs to be decoded first,
@@ -119,6 +124,9 @@ where Self: ComposedVariable, Self.Wrapped: ConditionalVariable {
 }
 
 extension PropertyVariable {
+    /// No additional keys by default.
+    var additionalDecodingKeys: [String] { [] }
+
     /// The arguments passed to encoding condition.
     ///
     /// Passes current variable as single argument.

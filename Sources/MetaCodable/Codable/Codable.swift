@@ -31,6 +31,7 @@
 ///   * Use ``CodingKeys(_:)`` to work with different case style `CodingKey`s.
 ///   * Use ``IgnoreCodingInitialized()`` to ignore decoding and encoding
 ///     all initialized properties/case associated variables.
+///   * Use ``RejectUnknownKeys()`` to fail decoding on unsupported keys.
 ///   * Generate protocol decoding/encoding ``HelperCoder``s with build tool
 ///     plugin `MetaProtocolCodable` from ``DynamicCodable`` types.
 ///
@@ -65,6 +66,31 @@
 @available(swift 5.9)
 public macro Codable(commonStrategies: [CodableCommonStrategy] = []) =
     #externalMacro(module: "MacroPlugin", type: "Codable")
+
+/// Generates `Codable` implementation, with decoding rejecting unsupported
+/// keys if requested.
+///
+/// Attaching this macro with `rejectUnknownKeys: true` is the same as
+/// attaching ``Codable(commonStrategies:)`` with ``RejectUnknownKeys()``.
+///
+/// - Parameters:
+///   - commonStrategies: An array of CodableCommonStrategy values specifying
+///   type conversion strategies to be automatically applied to all properties of the type.
+///   - rejectUnknownKeys: Whether decoding fails if the data contains keys
+///   the type doesn't recognize. Only `true` and `false` literals are supported.
+@attached(
+    extension, conformances: Decodable, Encodable,
+    names: named(CodingKeys), named(DecodingKeys),
+    named(init(from:)), named(encode(to:))
+)
+@attached(
+    member, conformances: Decodable, Encodable,
+    names: named(CodingKeys), named(init(from:)), named(encode(to:))
+)
+@available(swift 5.9)
+public macro Codable(
+    commonStrategies: [CodableCommonStrategy] = [], rejectUnknownKeys: Bool
+) = #externalMacro(module: "MacroPlugin", type: "Codable")
 
 /// Indicates whether super class conforms to `Codable` or not.
 ///

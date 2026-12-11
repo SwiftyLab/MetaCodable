@@ -29,6 +29,7 @@
 ///   * Use ``CodingKeys(_:)`` to work with different case style `CodingKey`s.
 ///   * Use ``IgnoreCodingInitialized()`` to ignore decoding
 ///     all initialized properties/case associated variables.
+///   * Use ``RejectUnknownKeys()`` to fail decoding on unsupported keys.
 ///
 /// # Effect
 /// This macro composes extension macro expansion for `Decodable`
@@ -58,3 +59,28 @@
 @available(swift 5.9)
 public macro ConformDecodable(commonStrategies: [CodableCommonStrategy] = []) =
     #externalMacro(module: "MacroPlugin", type: "ConformDecodable")
+
+/// Generates `Decodable` implementation, rejecting unsupported keys if
+/// requested.
+///
+/// Attaching this macro with `rejectUnknownKeys: true` is the same as
+/// attaching ``ConformDecodable(commonStrategies:)`` with
+/// ``RejectUnknownKeys()``.
+///
+/// - Parameters:
+///   - commonStrategies: An array of CodableCommonStrategy values specifying
+///   type conversion strategies to be automatically applied to all properties of the type.
+///   - rejectUnknownKeys: Whether decoding fails if the data contains keys
+///   the type doesn't recognize. Only `true` and `false` literals are supported.
+@attached(
+    extension, conformances: Decodable,
+    names: named(CodingKeys), named(DecodingKeys), named(init(from:))
+)
+@attached(
+    member, conformances: Decodable,
+    names: named(CodingKeys), named(init(from:))
+)
+@available(swift 5.9)
+public macro ConformDecodable(
+    commonStrategies: [CodableCommonStrategy] = [], rejectUnknownKeys: Bool
+) = #externalMacro(module: "MacroPlugin", type: "ConformDecodable")

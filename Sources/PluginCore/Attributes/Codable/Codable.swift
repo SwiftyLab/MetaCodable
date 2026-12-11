@@ -54,6 +54,7 @@ package struct Codable: PeerAttribute {
             cantBeCombined(with: ConformDecodable.self)
             cantBeCombined(with: ConformEncodable.self)
             cantDuplicate()
+            BooleanLiteralRejectUnknownKeys(attr: self)
         }
     }
 }

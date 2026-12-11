@@ -136,6 +136,9 @@ where Self: PropertyVariable, Wrapped: PropertyVariable {
     /// Provides the number of variables underlying variable depends on.
     var dependenciesCount: UInt { base.dependenciesCount }
 
+    /// Provides the additional keys of the underlying variable.
+    var additionalDecodingKeys: [String] { base.additionalDecodingKeys }
+
     /// Checks whether this variable is dependent on the provided variable.
     ///
     /// Provides whether provided variable needs to be decoded first,
@@ -180,6 +183,12 @@ where Self: EnumCaseVariable, Wrapped: EnumCaseVariable {
     ///
     /// Provides associated variables of the underlying variable value.
     var variables: [any AssociatedVariable] { base.variables }
+    /// The keys recognized while decoding this case.
+    ///
+    /// Provides the keys of the underlying variable value.
+    var allowedDecodingKeys: (literal: ExprSyntax, directCount: Int) {
+        base.allowedDecodingKeys
+    }
 }
 
 extension ComposedVariable where Self: TypeVariable, Wrapped: TypeVariable {

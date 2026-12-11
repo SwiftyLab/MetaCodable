@@ -29,6 +29,7 @@ struct MetaCodablePlugin: CompilerPlugin {
         CodingKeys.self,
         IgnoreCodingInitialized.self,
         Inherits.self,
+        RejectUnknownKeys.self,
         UnTagged.self,
     ]
 }

@@ -121,4 +121,18 @@ package struct EnumSwitcherLocation {
     /// Based on type of tagging in enums the default case generation for
     /// both decoding and encoding can be customized.
     let hasDefaultCase: Bool
+    /// Whether decoding fails when unsupported keys are present.
+    var rejectsUnknownKeys = false
+    /// The key path of the content for adjacently tagged enums.
+    var contentPath: [String] = []
+
+    /// Provides the location with the content path of adjacently tagged enums.
+    ///
+    /// - Parameter path: The key path of the content.
+    /// - Returns: The location with the content path.
+    func with(contentPath path: [String]) -> Self {
+        var location = self
+        location.contentPath = path
+        return location
+    }
 }

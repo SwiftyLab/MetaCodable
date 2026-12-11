@@ -52,6 +52,8 @@ package struct EnumVariable: TypeVariable, DeclaredVariable {
     let codingKeys: CodingKeysMap
     /// The where clause generator for generic type arguments.
     let constraintGenerator: ConstraintGenerator
+    /// Whether decoding fails when unsupported keys are present.
+    let rejectsUnknownKeys: Bool
 
     /// Creates a new variable from declaration and expansion context.
     ///
@@ -229,6 +231,7 @@ package struct EnumVariable: TypeVariable, DeclaredVariable {
         self.switcher = switcher
         self.codingKeys = codingKeys
         self.constraintGenerator = .init(decl: decl)
+        self.rejectsUnknownKeys = RejectUnknownKeys.isEnabled(for: decl)
         var cases: [(variable: any EnumCaseVariable, value: CaseValue)] = []
         for member in decl.codableMembers(input: self.codingKeys) {
             let variable = BasicEnumCaseVariable(
@@ -274,7 +277,8 @@ package struct EnumVariable: TypeVariable, DeclaredVariable {
                 coder: location.method.arg, container: Self.container,
                 keyType: codingKeys.type, selfType: selfType, selfValue: "_",
                 cases: cases, codeExpr: caseDecodeExpr,
-                hasDefaultCase: forceDefault
+                hasDefaultCase: forceDefault,
+                rejectsUnknownKeys: rejectsUnknownKeys
             )
             code = CodeBlockItemListSyntax {
                 switcher.decoding(in: context, from: switcherLoc)

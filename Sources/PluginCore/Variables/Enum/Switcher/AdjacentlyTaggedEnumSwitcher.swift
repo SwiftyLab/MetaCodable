@@ -20,6 +20,8 @@ where Wrapped: AdjacentlyTaggableSwitcher {
     /// This variable is used to map the nested container
     /// for associated variables to a pre-defined name.
     let variable: CoderVariable
+    /// The key path to enum-case content root for decoding.
+    let contentPath: [String]
 
     /// Creates switcher variable with provided data.
     ///
@@ -41,6 +43,7 @@ where Wrapped: AdjacentlyTaggableSwitcher {
         let encodingKeys = codingKeys.add(
             keys: keyPath.encoding, context: context)
         self.variable = .init(decoder: contentDecoder, encoder: contentEncoder)
+        self.contentPath = keyPath.decoding
         base.registering(variable: variable, decodingKeyPath: decodingKeys)
         base.registering(variable: variable, encodingKeyPath: encodingKeys)
         self.base = base
@@ -111,7 +114,8 @@ where Wrapped: AdjacentlyTaggableSwitcher {
         from location: EnumSwitcherLocation
     ) -> CodeBlockItemListSyntax {
         base.decoding(
-            in: context, from: location, contentAt: variable.decoder
+            in: context, from: location.with(contentPath: contentPath),
+            contentAt: variable.decoder
         )
     }
 
